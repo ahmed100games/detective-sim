@@ -101,9 +101,9 @@ const UI = (() => {
       <div class="menu">
         <div class="menu-art">${Art.magnifier()}</div>
         <div>
-          <p class="eyebrow">قضية واحدة كاملة — قابلة للعب من أولها لآخرها</p>
+          <p class="eyebrow">قضيتين — واحدة كاملة وواحدة تتحل في ٥ دقايق</p>
           <h2>المحقّق</h2>
-          <p class="sub">مكتب مقفول من جوه، راجل مختفي، وأربع شهادات مش متطابقة. افحص، اجمع، قابل، واستنتج.</p>
+          <p class="sub">مكتب مقفول من جوه، ومقصورة قطار في نص الليل. افحص، اجمع، قابل، واستنتج.</p>
         </div>
         <div class="menu-btns">
           <button class="btn btn-primary" data-act="new">${hasSave ? 'قضية جديدة' : 'ابدأ التحقيق'}</button>
