@@ -148,7 +148,7 @@ const UI = (() => {
         const saved = Engine.hasSave(c.id);
         const susCount = (c.id === 'last-train' ? 2 : 4);
         return `<button class="card case-card" data-case="${c.id}" style="margin-bottom:12px;width:100%">
-          <span class="chip ${c.short ? '' : 'amber'} case-ribbon">${c.short ? 'قصيرة — ٥ دقايق' : 'كاملة'}</span>
+          <span class="chip ${c.short ? '' : 'amber'} case-ribbon">${c.short ? 'قصيرة — خمس دقايق' : 'كاملة'}</span>
           <span class="cc-art">${Art.caseThumb()}</span>
           <span class="cc-body" style="display:block">
             <span class="tiny muted">${esc(c.number)}</span>
