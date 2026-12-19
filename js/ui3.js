@@ -2,7 +2,7 @@
 
 (() => {
   const S = () => Engine.state;
-  const CASE = () => window.CASE_LOCKED_ROOM;
+  const CASE = () => Engine.caseData;
   const { esc, ar, openModal, closeModal, toast } = UI;
   const $ = id => document.getElementById(id);
   const screenEl = UI.screenEl;
@@ -14,7 +14,7 @@
       const e = Engine.evidenceDef(id);
       return { id, kind: 'ev', name: e ? e.name : id, art: () => EvidenceArt.get(e.art), cap: `${id} · ${e.name}` };
     });
-    const sus = SUSPECTS.map(su => ({ id: su.id, kind: 'sus', name: su.name, art: () => Art.person(su.portrait), cap: su.name }));
+    const sus = Engine.suspects.map(su => ({ id: su.id, kind: 'sus', name: su.name, art: () => Art.person(su.portrait), cap: su.name }));
     return [...sus, ...evs];
   }
 
@@ -209,7 +209,7 @@
       <div class="acc-step">
         <h3><span class="num-tag">٢</span>الشخص المسؤول</h3>
         <div class="sus-grid" style="grid-template-columns:repeat(2,1fr)">
-          ${SUSPECTS.map(su => `
+          ${Engine.suspects.map(su => `
             <button class="sus-card ${acc.suspect === su.id ? 'sel' : ''}" data-acc-sus="${su.id}" style="${acc.suspect === su.id ? 'border-color:var(--amber);box-shadow:0 0 0 2px rgba(217,162,74,.35)' : ''}">
               <span class="por">${Art.person(su.portrait)}</span>
               <span class="sus-meta" style="display:block"><h4>${esc(su.name)}</h4><span class="role">${esc(su.role)}</span></span>
@@ -219,7 +219,7 @@
 
       <div class="acc-step">
         <h3><span class="num-tag">٣</span>الأدلة اللي بتدعم استنتاجك</h3>
-        <p class="tiny muted">اختار لحد ٥. الاختيار الغلط بيتحسب افتراض غير مدعوم. <b id="ev-count">${ar((acc.evidence || []).length)}/٥</b></p>
+        <p class="tiny muted">اختار لحد ${ar(CASE().scoreConfig ? CASE().scoreConfig.maxPicks : 5)}. الاختيار الغلط بيتحسب افتراض غير مدعوم. <b id="ev-count">${ar((acc.evidence || []).length)}/${ar(CASE().scoreConfig ? CASE().scoreConfig.maxPicks : 5)}</b></p>
         ${evOptions.length ? evOptions.map(e => `
           <div class="opt ${(acc.evidence || []).includes(e.id) ? 'sel' : ''}" data-acc-ev="${e.id}">
             <span class="mark"></span><span class="o-txt"><b>${e.id}</b> ${esc(e.name)} <span class="o-sub" style="display:block">${esc(e.cat)}</span></span>
@@ -266,8 +266,8 @@
       const arr = acc.evidence || (acc.evidence = []);
       const i = arr.indexOf(id);
       if (i >= 0) arr.splice(i, 1);
-      else if (arr.length < 5) arr.push(id);
-      else return toast('٥ أدلة كفاية — اختار اللي بيثبت أكتر');
+      else if (arr.length < (CASE().scoreConfig ? CASE().scoreConfig.maxPicks : 5)) arr.push(id);
+      else return toast('كفاية كده — اختار اللي بيثبت أكتر');
       save(); renderAccuse();
     });
     screenEl().querySelectorAll('[data-acc-contra]').forEach(b => b.onclick = () => {

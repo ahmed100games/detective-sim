@@ -2,18 +2,32 @@
 
 const Engine = (() => {
   const KEY = 'detective-sim-v1';
-  const CASE = () => window.CASE_LOCKED_ROOM;
+  const LAST = 'detective-sim-last';
 
-  const fresh = (difficulty = 'intermediate') => ({
+  const REG = {
+    'locked-room': () => ({ case: window.CASE_LOCKED_ROOM, suspects: window.SUSPECTS }),
+    'last-train': () => ({ case: window.CASE_LAST_TRAIN, suspects: window.SUSPECTS_LAST_TRAIN })
+  };
+  const caseIds = () => Object.keys(REG).filter(id => REG[id]().case);
+
+  function entry(id) {
+    const e = REG[id] ? REG[id]() : null;
+    if (e && e.case) return e;
+    return REG['locked-room']();
+  }
+  const CASE = () => entry(state.caseId).case;
+  const SUSPECTS = () => entry(state.caseId).suspects;
+
+  const fresh = (difficulty = 'intermediate', caseId = 'locked-room') => ({
     v: 1,
-    caseId: CASE().id,
+    caseId,
     difficulty,
     screen: 'menu',
     collected: [],
     examined: [],
     statements: [],
-    timelineSeen: ['T1', 'T10'],
-    location: 'study',
+    timelineSeen: entry(caseId).case.timeline.filter(t => t.unlock === 'start').map(t => t.id),
+    location: Object.keys(entry(caseId).case.locations)[0],
     corridorUnlocked: false,
     storeroomOpen: false,
     notes: {},
@@ -36,20 +50,41 @@ const Engine = (() => {
 
   /* ---------- الحفظ ---------- */
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* الوضع الخاص */ }
-  }
-  function load() {
     try {
-      const raw = localStorage.getItem(KEY);
+      localStorage.setItem(KEY + ':' + state.caseId, JSON.stringify(state));
+      localStorage.setItem(LAST, state.caseId);
+    } catch (e) { /* الوضع الخاص */ }
+  }
+  function loadOne(caseId) {
+    try {
+      const raw = localStorage.getItem(KEY + ':' + caseId);
       if (!raw) return null;
       const s = JSON.parse(raw);
-      if (!s || s.v !== 1 || s.caseId !== CASE().id) return null;
-      return Object.assign(fresh(s.difficulty), s);
+      if (!s || s.v !== 1 || s.caseId !== caseId) return null;
+      return Object.assign(fresh(s.difficulty, caseId), s);
     } catch (e) { return null; }
   }
+  function lastCaseId() {
+    try { const id = localStorage.getItem(LAST); if (id && REG[id] && REG[id]().case) return id; } catch (e) {}
+    return 'locked-room';
+  }
+  function load() { return loadOne(lastCaseId()); }
+  function loadCase(caseId) { return loadOne(caseId); }
+  function hasSave(caseId) {
+    const s = loadOne(caseId);
+    return !!(s && (s.examined.length || s.collected.length));
+  }
+  function startCase(caseId, difficulty) {
+    const saved = loadOne(caseId);
+    const meaningful = !!(saved && (saved.examined.length || saved.collected.length || (saved.accusation && saved.accusation.submitted)));
+    state = meaningful ? saved : fresh(difficulty || (saved && saved.difficulty) || 'intermediate', caseId);
+    save();
+    return meaningful;
+  }
   function reset() {
-    try { localStorage.removeItem(KEY); } catch (e) {}
-    state = fresh(state.difficulty || 'intermediate');
+    const cid = state.caseId || 'locked-room';
+    try { localStorage.removeItem(KEY + ':' + cid); } catch (e) {}
+    state = fresh(state.difficulty || 'intermediate', cid);
     save();
   }
   function setState(s) { state = s; save(); }
@@ -57,7 +92,7 @@ const Engine = (() => {
   /* ---------- استعلامات ---------- */
   const diff = () => CASE().difficulties[state.difficulty] || CASE().difficulties.intermediate;
   const evidenceDef = id => CASE().evidence.find(e => e.id === id);
-  const suspectDef = id => SUSPECTS.find(s => s.id === id);
+  const suspectDef = id => SUSPECTS().find(s => s.id === id);
   const allObjects = () => Object.entries(CASE().locations).flatMap(([loc, l]) => l.objects.map(o => ({ ...o, loc })));
   const objDef = id => allObjects().find(o => o.id === id);
 
@@ -75,8 +110,9 @@ const Engine = (() => {
   function has(id) { return state.collected.includes(id); }
 
   function corridorUnlocked() {
-    const u = CASE().locations.corridor.unlock;
-    return u.evidence.every(has) || state.corridorUnlocked;
+    const loc = CASE().locations.corridor;
+    if (!loc || !loc.unlock) return false;
+    return loc.unlock.evidence.every(has) || state.corridorUnlocked;
   }
 
   /* ---------- أفعال ---------- */
@@ -159,7 +195,8 @@ const Engine = (() => {
   };
 
   function contradictionAvailable(id) {
-    const n = CONTRA_NEEDS[id];
+    const c = CASE().contradictions.find(x => x.id === id);
+    const n = (c && c.needs) || CONTRA_NEEDS[id];
     if (!n) return false;
     return n.st.every(s => state.statements.includes(s)) && n.ev.every(e => has(e));
   }
@@ -207,8 +244,8 @@ const Engine = (() => {
     const ex = state.examined.length;
     const ev = CASE().evidence.length;
     const col = state.collected.length;
-    const sus = SUSPECTS.filter(s => Object.keys(state.interviews).some(q => s.questions.some(x => x.id === q))).length;
-    let done = (ex / objs) * 0.3 + (col / ev) * 0.4 + (sus / SUSPECTS.length) * 0.2 + (state.contradictionsFound.length / 5) * 0.1;
+    const sus = SUSPECTS().filter(s => Object.keys(state.interviews).some(q => s.questions.some(x => x.id === q))).length;
+    let done = (ex / objs) * 0.3 + (col / ev) * 0.4 + (sus / Math.max(1, SUSPECTS().length)) * 0.2 + (state.contradictionsFound.length / 5) * 0.1;
     if (!isFinite(done)) done = 0;
     return Math.max(0, Math.min(1, done));
   }
@@ -222,7 +259,7 @@ const Engine = (() => {
     const expl = CASE().explanations.find(e => e.id === acc.explanation);
     const explOk = !!(expl && expl.correct);
     parts.push({ key: 'explanation', label: 'التفسير الصح', got: explOk ? 25 : 0, max: 25,
-      note: explOk ? 'التفسير اللي اخترته هو الوحيد اللي بيتفق مع المفتاح جوّه والباب التاني.'
+      note: explOk ? 'التفسير اللي اخترته هو الوحيد اللي بيتفق مع كل اللي لقيته.'
         : (expl ? expl.why : 'مختارتش تفسير.') });
 
     const susOk = acc.suspect === sol.culprit;
@@ -231,22 +268,26 @@ const Engine = (() => {
 
     const keys = sol.keyEvidence;
     const picks = acc.evidence || [];
+    const cfg = CASE().scoreConfig || { evidencePerHit: 7.5, maxPicks: 5 };
     const hits = picks.filter(id => keys.includes(id)).length;
     const wrong = picks.filter(id => !keys.includes(id));
-    const evScore = Math.max(0, Math.min(30, hits * 7.5 - wrong.length * 4));
+    const evScore = Math.max(0, Math.min(30, hits * cfg.evidencePerHit - wrong.length * 4));
     parts.push({ key: 'evidence', label: 'الأدلة الداعمة', got: Math.round(evScore), max: 30,
       note: hits ? `${hits} دليل من الأدلة اللي بتحمل الاستنتاج.` : 'مفيش دليل داعم من اللي اخترتهم.',
       extra: wrong.length ? `افتراضات غير مدعومة: ${wrong.map(id => (evidenceDef(id) || {}).name).join('، ')}` : '' });
 
     const seq = acc.sequence || state.sequence || [];
     let correct = 0;
-    CASE().sequence.steps.forEach((s, i) => { if (seq[i] === s.id) correct++; });
-    parts.push({ key: 'sequence', label: 'ترتيب الأحداث', got: correct * 3, max: 15,
+    const steps = CASE().sequence.steps;
+    steps.forEach((s, i) => { if (seq[i] === s.id) correct++; });
+    const seqUnit = 15 / Math.max(1, steps.length);
+    parts.push({ key: 'sequence', label: 'ترتيب الأحداث', got: Math.round(correct * seqUnit), max: 15,
       note: `${correct} من ${CASE().sequence.steps.length} في مكانهم الصح.` });
 
     const cid = acc.contradiction;
     const c = CASE().contradictions.find(x => x.id === cid);
-    const cScore = cid === sol.bestContradiction ? 10 : (cid === 'C2' ? 5 : (c ? 2 : 0));
+    const second = CASE().contradictions.find(x => x.id !== sol.bestContradiction && x.weight >= 5);
+    const cScore = cid === sol.bestContradiction ? 10 : (second && cid === second.id ? 5 : (c ? 2 : 0));
     parts.push({ key: 'contradiction', label: 'أهم تناقض', got: cScore, max: 10,
       note: c ? c.why : 'محددتش تناقض.' });
 
@@ -289,7 +330,9 @@ const Engine = (() => {
   };
 
   return {
-    get state() { return state; }, setState, fresh, save, load, reset,
+    get state() { return state; }, setState, fresh, save, load, loadCase, hasSave, startCase, reset, lastCaseId, caseIds,
+    get suspects() { return SUSPECTS(); },
+    get caseData() { return CASE(); },
     diff, evidenceDef, suspectDef, objDef, allObjects, visibleObjects, has, corridorUnlocked,
     examine, collect, hear, revealTimeline, setNote, toggleImportant, addLink, removeLink, boardPos,
     contradictionAvailable, toggleContradiction, autoContradictions, CONTRA_NEEDS,

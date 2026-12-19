@@ -2,7 +2,7 @@
 
 const UI = (() => {
   const S = () => Engine.state;
-  const CASE = () => window.CASE_LOCKED_ROOM;
+  const CASE = () => Engine.caseData;
   const $ = id => document.getElementById(id);
   const screenEl = () => $('screen');
 
@@ -10,6 +10,12 @@ const UI = (() => {
   let interviewId = null;
   let boardSel = [];
   let boardView = { x: 0, y: 0, k: 1 };
+
+  function artFor(key) {
+    const map = { study: Scene.study, hall: Scene.hall, corridor: Scene.corridor, compartment: Scene.compartment, hero: Scene.hero, heroTrain: Scene.heroTrain };
+    const fn = map[key] || Scene.study;
+    return fn();
+  }
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ar = n => String(n).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
@@ -42,6 +48,10 @@ const UI = (() => {
 
   function renderChrome() {
     const s = S();
+    const shortCase = CASE().short;
+    document.querySelectorAll('.tab').forEach(t => {
+      if (shortCase && (t.dataset.nav === 'board' || t.dataset.nav === 'timeline')) t.hidden = true;
+    });
     const inv = ['scene', 'evidence', 'suspects', 'board', 'timeline', 'accuse'].includes(s.screen);
     $('tabbar').hidden = !inv;
     $('topbar').hidden = s.screen === 'menu';
@@ -97,7 +107,7 @@ const UI = (() => {
         </div>
         <div class="menu-btns">
           <button class="btn btn-primary" data-act="new">${hasSave ? 'قضية جديدة' : 'ابدأ التحقيق'}</button>
-          ${hasSave ? `<button class="btn" data-act="continue">استكمال التحقيق (${Math.round(Engine.progress() * 100)}٪)</button>` : ''}
+          ${hasSave ? `<button class="btn" data-act="continue">استكمال «${esc(CASE().title)}» (${Math.round(Engine.progress() * 100)}٪)</button>` : ''}
           <button class="btn btn-ghost" data-act="how">إزاي تلعب</button>
         </div>
         <div class="menu-foot">
@@ -106,7 +116,7 @@ const UI = (() => {
       </div>`;
     screenEl().querySelector('[data-act="new"]').onclick = () => go('cases');
     const cont = screenEl().querySelector('[data-act="continue"]');
-    if (cont) cont.onclick = () => go(s.collected.length ? 'scene' : 'scene');
+    if (cont) cont.onclick = () => go('scene');
     screenEl().querySelector('[data-act="how"]').onclick = howToPlay;
   }
 
@@ -130,30 +140,34 @@ const UI = (() => {
   function renderCases() {
     setTop('اختيار القضية', 'ملف القضايا');
     screenEl().className = 'screen narrow';
+    const list = [window.CASE_LOCKED_ROOM, window.CASE_LAST_TRAIN].filter(Boolean);
     screenEl().innerHTML = `
       <p class="eyebrow">ملف القضايا</p>
       <h2 style="margin-bottom:12px">اختار قضية</h2>
-      <button class="card case-card" data-case="locked-room">
-        <span class="chip amber case-ribbon">متاحة</span>
-        <span class="cc-art">${Art.caseThumb()}</span>
-        <span class="cc-body" style="display:block">
-          <span class="tiny muted">${CASE().number}</span>
-          <h3 style="font-size:1.2rem;margin:2px 0 4px">${CASE().title}</h3>
-          <span class="small muted" style="display:block">${CASE().subtitle}</span>
-          <span class="btn-row" style="margin-top:10px"><span class="chip">٤ مشتبهين</span><span class="chip">${ar(CASE().evidence.length)} دليل</span><span class="chip">٣ مستويات</span></span>
-        </span>
-      </button>
-      <div class="card case-card locked" style="margin-top:12px">
-        <span class="chip case-ribbon">قريبًا</span>
-        <span class="cc-art">${Art.caseThumb()}</span>
-        <span class="cc-body" style="display:block">
-          <span class="tiny muted">قضية ٠٢</span>
-          <h3 style="font-size:1.1rem;margin:2px 0 4px">القطار الأخير</h3>
-          <span class="small muted">رحلة ليلية، راكب واحد نزل في محطة مش موجودة.</span>
-        </span>
-      </div>
-      <button class="btn btn-ghost btn-wide" style="margin-top:14px" data-act="back">رجوع</button>`;
-    screenEl().querySelector('[data-case]').onclick = () => go('intro');
+      ${list.map(c => {
+        const saved = Engine.hasSave(c.id);
+        const susCount = (c.id === 'last-train' ? 2 : 4);
+        return `<button class="card case-card" data-case="${c.id}" style="margin-bottom:12px;width:100%">
+          <span class="chip ${c.short ? '' : 'amber'} case-ribbon">${c.short ? 'قصيرة — ٥ دقايق' : 'كاملة'}</span>
+          <span class="cc-art">${Art.caseThumb()}</span>
+          <span class="cc-body" style="display:block">
+            <span class="tiny muted">${esc(c.number)}</span>
+            <h3 style="font-size:1.2rem;margin:2px 0 4px">${esc(c.title)}</h3>
+            <span class="small muted" style="display:block">${esc(c.subtitle)}</span>
+            <span class="btn-row" style="margin-top:10px">
+              <span class="chip">${ar(susCount)} مشتبهين</span>
+              <span class="chip">${ar(c.evidence.length)} دليل</span>
+              ${saved ? '<span class="chip ok">فيها تقدم محفوظ</span>' : ''}
+            </span>
+          </span>
+        </button>`;
+      }).join('')}
+      <button class="btn btn-ghost btn-wide" style="margin-top:6px" data-act="back">رجوع</button>`;
+    screenEl().querySelectorAll('[data-case]').forEach(b => b.onclick = () => {
+      const resumed = Engine.startCase(b.dataset.case);
+      UI.boardSel = [];
+      go(resumed ? 'scene' : 'intro');
+    });
     screenEl().querySelector('[data-act="back"]').onclick = () => go('menu');
   }
 
@@ -165,7 +179,7 @@ const UI = (() => {
     screenEl().className = 'screen narrow';
     screenEl().innerHTML = `
       <div class="intro-hero">
-        ${Scene.hero()}
+        ${artFor(CASE().hero || 'hero')}
         <div class="hero-veil"></div>
         <div class="hero-title">
           <p class="eyebrow">${CASE().place}</p>
@@ -210,7 +224,7 @@ const UI = (() => {
   function nextStepsCard() {
     const s = S();
     const steps = [];
-    const interviewed = SUSPECTS.filter(su => su.questions.some(q => s.interviews[q.id])).length;
+    const interviewed = Engine.suspects.filter(su => su.questions.some(q => s.interviews[q.id])).length;
     if (s.examined.length < 6) steps.push({ t: 'افحص عناصر تانية في المشهد', d: 'فيه ' + ar(Engine.visibleObjects().length) + ' عنصر قابل للفحص — مش كلهم مهمين.' });
     if (s.collected.length >= 3 && interviewed === 0) steps.push({ t: 'ابدأ المقابلات', d: 'أربعة أشخاص، وكل واحد بيحكي حكاية.' });
     if (s.location === 'study' && Engine.corridorUnlocked()) steps.push({ t: 'افتح الممر القديم', d: 'ورا الرفوف الشرقية، الباب اللي في المخطط.' });
@@ -237,14 +251,16 @@ const UI = (() => {
     const loc = CASE().locations[s.location];
     setTop(loc.name, CASE().number);
     screenEl().className = 'screen';
-    const artFn = s.location === 'corridor' ? Scene.corridor : s.location === 'hall' ? Scene.hall : Scene.study;
+    const artFn = () => artFor(loc.art);
     const canCorridor = Engine.corridorUnlocked();
     screenEl().innerHTML = `
       <div class="scene-toolbar">
         <div class="btn-row" role="tablist" aria-label="أماكن التحقيق">
-          <button class="btn btn-sm ${s.location === 'study' ? 'btn-primary' : 'btn-ghost'}" data-loc="study">المكتب</button>
-          <button class="btn btn-sm ${s.location === 'hall' ? 'btn-primary' : 'btn-ghost'}" data-loc="hall">الطرقة</button>
-          ${canCorridor ? `<button class="btn btn-sm ${s.location === 'corridor' ? 'btn-primary' : 'btn-ghost'}" data-loc="corridor">الممر</button>` : ''}
+          ${Object.entries(CASE().locations).map(([lid, l]) => {
+            const locked = l.unlock && !Engine.corridorUnlocked();
+            const shortName = l.name.split('—')[0].trim();
+            return `<button class="btn btn-sm ${s.location === lid ? 'btn-primary' : 'btn-ghost'}" data-loc="${lid}" ${locked ? 'disabled' : ''}>${esc(shortName)}</button>`;
+          }).join('')}
         </div>
         <div class="scene-legend">
           <span><i class="legend-dot"></i>${ar(Engine.visibleObjects().length)} عنصر</span>
@@ -255,7 +271,7 @@ const UI = (() => {
       <div class="scene-wrap ${Engine.diff().glow ? 'show-hints' : ''}" id="scene-wrap">${artFn()}</div>
       <div class="scene-caption">
         <p class="small muted" style="margin:0">${esc(loc.desc)}</p>
-        <span class="chip">${s.location === 'study' ? 'المكتب' : 'الممر'}</span>
+        <span class="chip">${esc(loc.name.split('—')[0].trim())}</span>
       </div>
       <div class="card" style="padding:12px 12px 10px;margin-top:12px">
         <p class="eyebrow" style="margin-bottom:8px">عناصر ${esc(loc.name.split('—')[0].trim())}</p>
@@ -279,7 +295,9 @@ const UI = (() => {
     const g = screenEl().querySelector('[data-act="glow"]');
     if (g) g.onclick = () => { wrap.classList.toggle('show-hints'); toast(wrap.classList.contains('show-hints') ? 'العناصر التفاعلية ظاهرة' : 'اللمعة اتشالت'); };
     screenEl().querySelectorAll('[data-loc]').forEach(b => b.onclick = () => {
-      if (b.dataset.loc === 'corridor' && !Engine.corridorUnlocked()) return toast('لسه مش عارف إن الباب موجود');
+      if (b.disabled) return;
+      const L = CASE().locations[b.dataset.loc];
+      if (L && L.unlock && !Engine.corridorUnlocked()) return toast('لسه مش عارف إن المكان ده موجود');
       s.location = b.dataset.loc; Engine.save(); Engine.sfx.open(); render();
     });
   }

@@ -2,7 +2,7 @@
 
 (() => {
   const S = () => Engine.state;
-  const CASE = () => window.CASE_LOCKED_ROOM;
+  const CASE = () => Engine.caseData;
   const { esc, ar, openModal, closeModal, toast } = UI;
   const $ = id => document.getElementById(id);
   const screenEl = UI.screenEl;
@@ -12,7 +12,7 @@
     const s = S();
     UI.setTop('المشتبهون', CASE().number);
     screenEl().className = 'screen';
-    const cards = SUSPECTS.map(su => {
+    const cards = Engine.suspects.map(su => {
       const asked = su.questions.filter(q => s.interviews[q.id]).length;
       const total = su.questions.filter(q => Engine.questionAvailable(q)).length;
       return `<button class="sus-card" data-sus="${su.id}">
@@ -44,7 +44,7 @@
   /* ---------- المقابلة ---------- */
   function renderInterview() {
     const s = S();
-    const su = Engine.suspectDef(UI.interviewId) || SUSPECTS[0];
+    const su = Engine.suspectDef(UI.interviewId) || Engine.suspects[0];
     UI.setTop(su.name, CASE().number);
     screenEl().className = 'screen';
     const available = su.questions.filter(q => Engine.questionAvailable(q));
@@ -98,6 +98,7 @@
     Engine.markAsked(qid);
     s.lastAnswer = { sus: su.id, q: qid };
     if (q.st) Engine.hear(q.st);
+    if (q.evidence) { const added = Engine.collect(q.evidence); if (added) toast('دليل جديد: ' + (Engine.evidenceDef(q.evidence) || {}).name, 'good'); }
     Engine.revealTimeline(q.reveal);
     if (!silent) Engine.sfx.tap();
 
