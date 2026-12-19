@@ -198,8 +198,8 @@ a{color:var(--amber-2)}
 
 .hot{cursor:pointer;outline:none}
 .hot .hot-glow{opacity:0;transition:opacity .25s var(--ease)}
-.hot:hover .hot-glow,.hot:focus-visible .hot-glow{opacity:1}
-.hot.found .hot-glow{opacity:.1}
+.hot:hover .hot-glow,.hot:focus-visible .hot-glow{opacity:.3}
+.hot.found .hot-glow{opacity:.05}
 .hot .hot-ring{fill:none;stroke:var(--amber);stroke-width:2;stroke-dasharray:5 6;opacity:0;transition:opacity .25s}
 .hot:hover .hot-ring,.hot:focus-visible .hot-ring{opacity:.9}
 .show-hints .hot .hot-ring{opacity:.5;animation:ringSpin 14s linear infinite}
